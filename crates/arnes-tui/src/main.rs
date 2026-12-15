@@ -3,6 +3,7 @@
 
 use std::{
     io,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -38,6 +39,10 @@ struct Args {
     /// Gemini API key
     #[arg(long, env = "GEMINI_API_KEY")]
     api_key: String,
+
+    /// Log file path (default: OS state directory under `arnes/`).
+    #[arg(long)]
+    log_file: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -45,7 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
     let args = Args::parse();
 
-    let log_file = std::fs::File::create("arnes-tui.log")?;
+    let log_file = open_log_file(args.log_file.as_deref(), "arnes-tui.log")?;
     // agent_rig's runner logs every tool call's args and result at info,
     // which would write bash command lines and their output to disk.
     let filter = tracing_subscriber::EnvFilter::new(
@@ -82,6 +87,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     terminal.show_cursor()?;
 
     result
+}
+
+fn log_path(explicit: Option<&Path>, file_name: &str) -> PathBuf {
+    if let Some(path) = explicit {
+        return path.to_path_buf();
+    }
+    let base = dirs::state_dir()
+        .or_else(dirs::data_local_dir)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("arnes").join(file_name)
+}
+
+fn open_log_file(
+    explicit: Option<&Path>,
+    file_name: &str,
+) -> std::io::Result<std::fs::File> {
+    let path = log_path(explicit, file_name);
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::File::create(path)
+}
+
+#[cfg(test)]
+mod log_path_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_log_path_wins() {
+        let explicit = Path::new("custom/dir.log");
+        assert_eq!(log_path(Some(explicit), "arnes-tui.log"), explicit);
+    }
+
+    #[test]
+    fn default_log_path_is_absolute_and_namespaced() {
+        let path = log_path(None, "arnes-tui.log");
+        assert!(path.is_absolute());
+        assert!(path.ends_with("arnes/arnes-tui.log"));
+    }
 }
 
 async fn run(

@@ -15,6 +15,7 @@ arnes-core   = { path = "../arnes-core" }
 async-trait  = { workspace = true }
 clap         = { version = "4", features = ["derive", "env"] }
 dotenvy      = "0.15"
+dirs         = { workspace = true }
 crossterm    = { version = "0.28", features = ["event-stream"] }
 futures-util = { workspace = true }
 geologia     = { git = "https://github.com/andreban/geologia" }
